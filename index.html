@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>SuperMart Fresh - Billing Software</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="https://unpkg.com/html5-qrcode"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<style>
+*{scroll-behavior:smooth;box-sizing:border-box}
+body{background:radial-gradient(circle at top left,#fff7ed,#f8fafc 35%,#eef2ff);color:#1e293b}
+.nav{display:flex;align-items:center;gap:12px;width:100%;padding:13px 15px;border-radius:20px;font-weight:900;color:#475569;margin-bottom:8px;transition:.25s}
+.nav:hover,.nav.active{background:linear-gradient(135deg,#f97316,#dc2626);color:white;box-shadow:0 14px 28px #f9731640;transform:translateX(4px)}
+.card{background:rgba(255,255,255,.92);backdrop-filter:blur(18px);border:1px solid #fed7aa;border-radius:26px;box-shadow:0 18px 40px #0f172a12}
+.btn{padding:10px 16px;border-radius:15px;font-weight:900;transition:.2s}
+.btn:hover{transform:translateY(-1px)}
+.input{width:100%;padding:12px 14px;border:1px solid #fdba74;border-radius:16px;outline:none;background:white}
+.customer-input{padding:18px 20px;font-size:18px;font-weight:900;min-height:66px;border-radius:20px}
+.customer-btn{min-height:66px;font-size:16px;white-space:nowrap;border-radius:20px}
+.customer-panel{padding:22px!important}
+.customer-panel h4{font-size:20px}
+.customer-panel #customerBox{font-size:16px;padding:16px!important}
+.input:focus{border-color:#f97316;box-shadow:0 0 0 4px #fb923c35}
+.badge{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:900}
+th{text-align:left;white-space:nowrap}td{padding:12px 10px;vertical-align:top}
+.page{animation:pop .25s ease}@keyframes pop{from{opacity:.4;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:80;display:none;align-items:center;justify-content:center;padding:16px}
+.modal.show{display:flex}
+.scan-overlay{position:fixed;inset:0;background:rgba(2,6,23,.94);z-index:120;display:none;align-items:center;justify-content:center;padding:18px}
+.scan-overlay.show{display:flex}
+.scan-shell{width:100%;max-width:660px;background:#fff;border-radius:30px;padding:18px;box-shadow:0 25px 80px rgba(0,0,0,.38)}
+.scan-frame{position:relative;border-radius:24px;overflow:hidden;border:3px solid #2563eb;background:#020617}
+.scan-line{position:absolute;left:8%;right:8%;height:3px;background:#22c55e;top:20%;animation:scanMove 1.5s infinite;z-index:4;box-shadow:0 0 18px #22c55e}
+@keyframes scanMove{0%{top:18%}50%{top:78%}100%{top:18%}}
+.scan-corners:before,.scan-corners:after{content:"";position:absolute;width:56px;height:56px;border-color:#22c55e;z-index:5}
+.scan-corners:before{left:18px;top:18px;border-left:5px solid;border-top:5px solid}
+.scan-corners:after{right:18px;bottom:18px;border-right:5px solid;border-bottom:5px solid}
+#invoicePrint{display:none}
+@media print{
+  @page{size:80mm auto;margin:0}
+  html,body{background:white!important;margin:0!important;padding:0!important;width:80mm!important;min-height:auto!important;overflow:visible!important}
+  body *{visibility:hidden!important}
+  #invoicePrint,#invoicePrint *{visibility:visible!important}
+  #invoicePrint{display:block!important;position:absolute!important;left:0!important;top:0!important;width:80mm!important;margin:0!important;padding:0!important;background:white!important}
+  .no-print,.modal,.scan-overlay,aside,header,main>section{display:none!important}
+}
+
+
+/* ===== Perfect Mobile + Tablet Responsive Fix (Added) ===== */
+html, body { max-width: 100%; overflow-x: hidden; }
+main { width: 100%; min-width: 0; }
+.card { max-width: 100%; }
+img, canvas, svg { max-width: 100%; }
+
+/* Table scroll without page overflow */
+.card.overflow-auto,
+.overflow-auto {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+table { min-width: 760px; }
+#cartBody { word-break: break-word; }
+
+/* Billing layout responsive */
+#billing .grid { min-width: 0; }
+#billing .sticky { position: static; }
+#scannerProductList { max-height: 60vh; }
+
+/* Modal responsive */
+.modal { padding: 12px; }
+.modal > .card,
+.modal > form {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+/* Barcode / scanner center and fit */
+#barcodeBox, .barcode-box, .barcode-preview {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  width: 100%;
+}
+#barcodeBox svg, .barcode-box svg, .barcode-preview svg,
+#barcodeBox canvas, .barcode-box canvas, .barcode-preview canvas {
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
+  max-width: 100%;
+}
+
+@media (max-width: 1024px) {
+  aside#sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    z-index: 50;
+  }
+  main { padding: 16px !important; }
+  header.card { gap: 12px; align-items: flex-start; }
+  header .text-right { font-size: 12px; }
+  .xl\:grid-cols-5,
+  .xl\:grid-cols-3,
+  .xl\:grid-cols-2 { grid-template-columns: 1fr !important; }
+}
+
+@media (max-width: 768px) {
+  main { padding: 12px !important; }
+  header.card {
+    padding: 12px !important;
+  }
+  #pageTitle { font-size: 20px !important; }
+  .card { border-radius: 18px; padding: 14px !important; }
+  .btn { width: 100%; padding: 10px 12px; }
+  .input { min-height: 44px; font-size: 14px; }
+  .customer-input,
+  .customer-btn { min-height: 50px; font-size: 14px; }
+  .customer-panel { padding: 14px !important; }
+  .grid { gap: 12px; }
+  .md\:grid-cols-12,
+  .md\:grid-cols-6,
+  .md\:grid-cols-4,
+  .md\:grid-cols-3,
+  .md\:grid-cols-2 { grid-template-columns: 1fr !important; }
+  .md\:col-span-7,
+  .md\:col-span-6,
+  .md\:col-span-5,
+  .md\:col-span-4,
+  .md\:col-span-3,
+  .md\:col-span-2 { grid-column: auto !important; }
+  #scannerProductList,
+  #supplierList,
+  #customerCards,
+  #lowStockList { grid-template-columns: 1fr !important; }
+  table { min-width: 680px; font-size: 12px; }
+  th, td { padding: 8px 6px; }
+  #successModal .grid,
+  #productModal .grid,
+  #customerModal .grid { grid-template-columns: 1fr !important; }
+}
+
+@media (max-width: 380px) {
+  main { padding: 10px !important; }
+  .card { padding: 12px !important; border-radius: 16px; }
+  .btn { font-size: 13px; }
+  .input { font-size: 13px; padding: 10px; }
+  h1, h2, h3 { line-height: 1.15; }
+  #pageTitle { font-size: 18px !important; }
+  table { min-width: 620px; }
+}
+
+/* ===== Billing Page Only Responsive Fix ===== */
+#billing,
+#billing *{
+  box-sizing:border-box;
+}
+
+#billing{
+  width:100%;
+  max-width:100%;
+  overflow-x:hidden;
+}
+
+#billing > .grid{
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  display:grid !important;
+  align-items:start;
+}
+
+#billing .card{
+  max-width:100%;
+  min-width:0;
+}
+
+#billing .overflow-auto{
+  width:100%;
+  max-width:100%;
+  overflow-x:auto;
+  -webkit-overflow-scrolling:touch;
+}
+
+#billing table{
+  width:100%;
+  min-width:560px;
+}
+
+#billing #scannerProductList{
+  width:100%;
+  max-width:100%;
+  overflow-x:auto;
+  grid-template-columns:repeat(auto-fit,minmax(210px,1fr));
+}
+
+/* Desktop: keep old left + right billing layout */
+@media (min-width:1025px){
+  #billing > .grid{
+    grid-template-columns:minmax(0,65%) minmax(340px,35%) !important;
+    gap:20px;
+  }
+
+  #billing .xl\:col-span-3,
+  #billing .xl\:col-span-2{
+    grid-column:auto!important;
+  }
+
+  #billing .sticky{
+    position:sticky!important;
+    top:16px!important;
+    height:fit-content;
+  }
+}
+
+/* Tablet and mobile: stack panels one by one */
+@media (max-width:1024px){
+  #billing > .grid{
+    grid-template-columns:1fr!important;
+    gap:16px;
+  }
+
+  #billing .xl\:col-span-3,
+  #billing .xl\:col-span-2{
+    grid-column:auto!important;
+  }
+
+  #billing .sticky{
+    position:static!important;
+  }
+
+  #billing #scannerProductList{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    max-height:none!important;
+    padding-right:0!important;
+  }
+}
+
+@media (max-width:640px){
+  #billing .card{
+    padding:12px!important;
+    border-radius:18px;
+  }
+
+  #billing h3{
+    font-size:19px!important;
+    line-height:1.2;
+  }
+
+  #billing h4{
+    font-size:16px!important;
+    line-height:1.25;
+  }
+
+  #billing p{
+    font-size:12px;
+  }
+
+  #billing .customer-panel{
+    padding:12px!important;
+  }
+
+  #billing .customer-input,
+  #billing .customer-btn,
+  #billing .input,
+  #billing .btn{
+    min-height:44px!important;
+    font-size:13px!important;
+  }
+
+  #billing .btn{
+    width:100%;
+    white-space:normal;
+  }
+
+  #billing .grid,
+  #billing .md\:grid-cols-12,
+  #billing .md\:grid-cols-4,
+  #billing .md\:grid-cols-2,
+  #billing #scannerProductList{
+    grid-template-columns:1fr!important;
+  }
+
+  #billing .md\:col-span-7,
+  #billing .md\:col-span-3,
+  #billing .md\:col-span-2{
+    grid-column:auto!important;
+  }
+
+  #billing table{
+    min-width:520px;
+    font-size:12px;
+  }
+
+  #billing th,
+  #billing td{
+    padding:7px 6px;
+  }
+
+  #billing #billSummary{
+    font-size:13px;
+    padding:12px!important;
+  }
+}
+
+@media (max-width:360px){
+  #billing table{
+    min-width:480px;
+  }
+
+  #billing .card{
+    padding:10px!important;
+  }
+}
+
+/* ===== Billing Right Section: No Bottom/Inner Vertical Scroll ===== */
+#billing .billing-cart-table{
+  width:100%;
+  max-width:100%;
+  height:auto!important;
+  max-height:none!important;
+  overflow-x:auto!important;
+  overflow-y:visible!important;
+  -webkit-overflow-scrolling:touch;
+}
+#billing .xl\:col-span-2.card{
+  height:auto!important;
+  max-height:none!important;
+  overflow:visible!important;
+}
+#billing #billSummary{
+  height:auto!important;
+  max-height:none!important;
+  overflow:visible!important;
+}
+@media (min-width:1025px){
+  #billing > .grid{
+    grid-template-columns:minmax(0,65%) minmax(340px,35%) !important;
+    align-items:start!important;
+  }
+}
+
+/* ===== FINAL FIX: Billing right table no scrollbar, no cut ===== */
+#billing .billing-cart-table{
+  overflow:visible!important;
+  width:100%!important;
+  max-width:100%!important;
+}
+#billing .billing-cart-table table{
+  width:100%!important;
+  min-width:0!important;
+  table-layout:fixed!important;
+}
+#billing .billing-cart-table th,
+#billing .billing-cart-table td{
+  white-space:normal!important;
+  word-break:break-word!important;
+  overflow-wrap:anywhere!important;
+  padding:8px 5px!important;
+  font-size:12px!important;
+  line-height:1.2!important;
+}
+#billing .billing-cart-table th:nth-child(1),
+#billing .billing-cart-table td:nth-child(1){width:9%!important;text-align:center;}
+#billing .billing-cart-table th:nth-child(2),
+#billing .billing-cart-table td:nth-child(2){width:33%!important;}
+#billing .billing-cart-table th:nth-child(3),
+#billing .billing-cart-table td:nth-child(3){width:13%!important;text-align:center;}
+#billing .billing-cart-table th:nth-child(4),
+#billing .billing-cart-table td:nth-child(4){width:17%!important;text-align:right;}
+#billing .billing-cart-table th:nth-child(5),
+#billing .billing-cart-table td:nth-child(5){width:20%!important;text-align:right;}
+#billing .billing-cart-table th:nth-child(6),
+#billing .billing-cart-table td:nth-child(6){width:8%!important;text-align:center;}
+@media (min-width:1025px){
+  #billing > .grid{
+    grid-template-columns:minmax(0,60%) minmax(390px,40%) !important;
+  }
+}
+@media (max-width:640px){
+  #billing .billing-cart-table th,
+  #billing .billing-cart-table td{font-size:11px!important;padding:7px 4px!important;}
+}
+
+</style>
+</head>
+<body>
+<div id="toast" class="fixed top-4 right-4 z-[100] hidden px-5 py-3 rounded-2xl bg-orange-600 text-white font-black shadow-xl no-print"></div>
+
+<div id="successModal" class="modal no-print">
+ <div class="card p-7 w-full max-w-lg text-center">
+  <div class="w-20 h-20 mx-auto rounded-full bg-green-100 grid place-items-center mb-3"><i data-lucide="check-circle-2" class="w-12 h-12 text-green-600"></i></div>
+  <h2 class="text-3xl font-black text-green-700">Bill Generated Successfully</h2>
+  <p id="successText" class="font-bold text-slate-600 mt-2"></p>
+  <div id="successAmount" class="grid grid-cols-2 gap-3 mt-4 text-left"></div>
+  <div class="grid grid-cols-2 gap-3 mt-5">
+   <button onclick="printLastCustomerBill()" class="btn bg-blue-600 text-white"><i data-lucide="printer" class="w-5 h-5 inline-block"></i> Print Customer Bill</button>
+   <button onclick="downloadLastCustomerBillPDF()" class="btn bg-green-600 text-white"><i data-lucide="download" class="w-5 h-5 inline-block"></i> Customer Bill PDF</button>
+   <button onclick="downloadLastTaxInvoicePDF()" class="btn bg-slate-900 text-white"><i data-lucide="file-text" class="w-5 h-5 inline-block"></i> Tax Bill PDF</button>
+   <button onclick="closeSuccess()" class="btn bg-orange-600 text-white">OK</button>
+  </div>
+ </div>
+</div>
+
+<div class="min-h-screen flex">
+<aside id="sidebar" class="fixed lg:static z-40 w-72 min-h-screen bg-white/95 p-5 border-r border-orange-100 transition -translate-x-full lg:translate-x-0 no-print">
+ <div class="flex justify-between items-center mb-7">
+  <div><h1 class="text-2xl font-black text-orange-600 flex gap-2 items-center"><i data-lucide="shopping-basket" class="w-8 h-8"></i> SuperMart</h1><p class="text-xs font-bold text-slate-500">Full Billing + Inventory</p></div>
+  <button id="closeSide" class="lg:hidden text-2xl">✕</button>
+ </div>
+ <button class="nav active" data-page="dashboard"><i data-lucide="layout-dashboard" class="w-5 h-5"></i><span>Dashboard</span></button>
+ <button class="nav" data-page="billing"><i data-lucide="receipt-text" class="w-5 h-5"></i><span>Billing Counter</span></button>
+ <button class="nav" data-page="products"><i data-lucide="package" class="w-5 h-5"></i><span>Products</span></button>
+ <button class="nav" data-page="customers"><i data-lucide="users" class="w-5 h-5"></i><span>Customers</span></button>
+ <button class="nav" data-page="suppliers"><i data-lucide="truck" class="w-5 h-5"></i><span>Suppliers</span></button>
+ <button class="nav" data-page="invoices"><i data-lucide="files" class="w-5 h-5"></i><span>Bill Store</span></button>
+ <button class="nav" data-page="revenue"><i data-lucide="chart-no-axes-combined" class="w-5 h-5"></i><span>Revenue Graph</span></button>
+ <button class="nav" data-page="reports"><i data-lucide="file-down" class="w-5 h-5"></i><span>Reports</span></button>
+ <button class="nav" data-page="settings"><i data-lucide="settings" class="w-5 h-5"></i><span>Settings</span></button>
+</aside>
+
+<div id="overlay" class="fixed inset-0 bg-black/40 z-30 hidden lg:hidden no-print"></div>
+<main class="flex-1 p-4 lg:p-7">
+<header class="card p-4 flex justify-between items-center mb-6 no-print">
+ <button id="menuBtn" class="lg:hidden text-3xl">☰</button>
+ <div><h2 id="pageTitle" class="text-xl md:text-3xl font-black">Dashboard</h2><p class="text-sm text-slate-500 font-semibold">Billing + inventory + points + invoice reports</p></div>
+ <div class="text-right"><p class="font-black" id="today"></p><p class="text-xs text-slate-500">Next Inv No: <span id="nextInv"></span></p></div>
+</header>
+
+<section id="dashboard" class="page">
+ <div class="grid sm:grid-cols-2 xl:grid-cols-5 gap-4 mb-6">
+  <div class="card p-5"><p class="font-bold text-slate-500">Today Sales</p><h3 id="todaySales" class="text-3xl font-black text-orange-600">₹0</h3></div>
+  <div class="card p-5"><p class="font-bold text-slate-500">Products</p><h3 id="totalProducts" class="text-3xl font-black">0</h3></div>
+  <div class="card p-5"><p class="font-bold text-slate-500">Low Stock</p><h3 id="lowStockCount" class="text-3xl font-black text-red-600">0</h3></div>
+  <div class="card p-5"><p class="font-bold text-slate-500">Bills Stored</p><h3 id="invoiceCount" class="text-3xl font-black text-blue-700">0</h3></div>
+  <div class="card p-5"><p class="font-bold text-slate-500">Customers</p><h3 id="customerCount" class="text-3xl font-black text-purple-700">0</h3></div>
+ </div>
+ <div class="grid xl:grid-cols-2 gap-5">
+  <div class="card p-5"><h3 class="font-black mb-3">Category-wise Stock</h3><canvas id="catChart"></canvas></div>
+  <div class="card p-5"><h3 class="font-black mb-3">Payment Collection Summary</h3><canvas id="collectChart"></canvas></div>
+ </div>
+ <div class="card p-5 mt-5"><h3 class="font-black mb-3 text-red-600 flex gap-2 items-center"><i data-lucide="triangle-alert" class="w-5 h-5"></i> Low Stock Alert</h3><div id="lowStockList" class="grid md:grid-cols-2 xl:grid-cols-3 gap-3"></div></div>
+</section>
+
+<section id="billing" class="page hidden">
+ <div class="grid xl:grid-cols-5 gap-5 items-start">
+  <div class="xl:col-span-3 card p-5">
+   <h3 class="font-black text-2xl mb-4 flex gap-2 items-center"><i data-lucide="shopping-bag" class="w-7 h-7 text-orange-600"></i> Product Search & Customer</h3>
+
+   <div class="space-y-4 mb-4 no-print">
+    <div class="customer-panel p-5 rounded-3xl bg-orange-50 border border-orange-100">
+     <h4 class="font-black text-orange-700 mb-3 flex gap-2 items-center text-xl"><i data-lucide="user-round-plus" class="w-6 h-6"></i> Customer Add / Mobile</h4>
+     <div class="grid md:grid-cols-12 gap-3 items-center">
+      <input id="custMobile" class="input customer-input md:col-span-7 text-lg h-14" placeholder="Enter Customer Mobile Number">
+      <button onclick="findCustomer()" class="btn customer-btn bg-orange-600 text-white md:col-span-2 h-14">Find</button>
+      <button onclick="openCustomerModal()" class="btn customer-btn bg-slate-900 text-white md:col-span-3 h-14">+ Customer</button>
+     </div>
+     <div id="customerBox" class="mt-3 text-base font-bold text-slate-700 bg-white rounded-2xl p-4 border border-orange-100">Customer: Walk-in</div>
+    </div>
+
+    <div class="p-5 rounded-3xl bg-blue-50 border border-blue-100">
+     <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+       <h4 class="font-black text-blue-700 flex gap-2 items-center text-xl"><i data-lucide="scan-barcode" class="w-6 h-6"></i> Front Camera Scanner</h4>
+       <p class="text-sm font-bold text-slate-500">Scan a barcode to add products directly to the cart.</p>
+      </div>
+      <button onclick="openProfessionalScanner()" class="btn bg-blue-600 text-white"><i data-lucide="camera" class="w-5 h-5 inline-block"></i> Open Front Camera</button>
+     </div>
+     <div id="cameraStatus" class="mt-3 px-4 py-2 rounded-2xl bg-blue-100 text-blue-700 text-sm font-black inline-block">Scanner Ready</div>
+    </div>
+   </div>
+
+   <div class="card p-5 no-print">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+      <div>
+        <h4 class="font-black text-slate-800 flex gap-2 items-center"><i data-lucide="search" class="w-6 h-6 text-orange-600"></i> Billing Product Search</h4>
+        <p class="text-xs font-bold text-slate-500">Search by product name, SKU, or barcode. Both lowercase and uppercase searches are supported. Matching products are added directly to the cart.</p>
+      </div>
+      <button onclick="renderScannerProducts()" class="btn bg-slate-200">Refresh</button>
+    </div>
+    <div class="grid md:grid-cols-4 gap-3 mb-3">
+      <input id="scanProductSearch" oninput="handleProductSearchInput()" onkeydown="handleProductSearchKey(event)" class="input md:col-span-2" placeholder="Search rice / RICE / SKU / barcode">
+      <select id="scanCategoryFilter" onchange="renderScannerProducts()" class="input"><option value="">All Category</option></select>
+      <select id="scanStockFilter" onchange="renderScannerProducts()" class="input"><option value="">All Stock</option><option value="available">Available</option><option value="low">Low Stock</option><option value="out">Out of Stock</option></select>
+    </div>
+    <div id="scannerProductList" class="grid md:grid-cols-2 xl:grid-cols-3 gap-3 max-h-[520px] overflow-auto pr-2"></div>
+   </div>
+  </div>
+
+  <div class="xl:col-span-2 card p-5 sticky top-4">
+   <h3 class="font-black text-2xl mb-2 flex gap-2 items-center"><i data-lucide="receipt-text" class="w-7 h-7 text-orange-600"></i> Supermarket Billing</h3>
+   <p class="text-xs font-bold text-slate-500 mb-3">Only selected products will appear in the billing table.</p>
+   <div class="billing-cart-table border rounded-2xl mb-4 bg-white">
+    <table class="w-full text-sm">
+     <thead class="bg-orange-50 sticky top-0"><tr><th class="p-3">SI</th><th>Product</th><th>Qty</th><th>Rate</th><th>Total</th><th></th></tr></thead>
+     <tbody id="cartBody"></tbody>
+    </table>
+   </div>
+   <input id="coupon" class="input mb-3" placeholder="Coupon SAVE10 / FLAT50 / MEMBER5">
+   <select id="payMode" onchange="handlePaymentMode()" class="input mb-3">
+    <option>Cash</option>
+    <option>UPI</option>
+    <option>Card</option>
+    <option>Cash on Delivery</option>
+   </select>
+   <div id="paymentPanel" class="mb-3"></div>
+   <input id="cashReceived" type="number" class="input mb-3" placeholder="Customer amount / Cash given">
+   <div id="loyaltyBox" class="p-3 rounded-2xl bg-purple-50 border border-purple-100 mb-3 text-sm font-bold text-purple-700">Select a customer to see loyalty points.</div>
+   <button id="claimPointsBtn" onclick="claimCustomerPoints()" class="btn w-full bg-purple-600 text-white mb-3" type="button">Claim Points</button>
+   <div id="billSummary" class="space-y-2 font-bold bg-slate-50 rounded-2xl p-4 border"></div>
+   <button onclick="applyCoupon()" class="btn w-full bg-blue-600 text-white mt-3">Apply Coupon</button>
+   <button onclick="checkout()" class="btn w-full bg-orange-600 text-white mt-3"><i data-lucide="badge-check" class="w-5 h-5 inline-block"></i> Generate Customer Bill</button>
+   <button onclick="clearCart()" class="btn w-full bg-slate-200 mt-3">Clear Cart</button>
+  </div>
+ </div>
+</section>
+
+<section id="products" class="page hidden">
+ <div class="card p-5 mb-5">
+  <div class="grid md:grid-cols-6 gap-3">
+   <input id="pSearch" oninput="renderProducts()" class="input md:col-span-2" placeholder="Search product">
+   <select id="catFilter" onchange="renderProducts()" class="input"><option value="">All Category</option></select>
+   <select id="supFilter" onchange="renderProducts()" class="input"><option value="">All Suppliers</option></select>
+   <button onclick="openProductModal()" class="btn bg-orange-600 text-white">+ Add Product</button>
+   <button onclick="exportProductsPDF()" class="btn bg-slate-900 text-white">Filtered PDF</button>
+  </div>
+ </div>
+ <div class="card p-5 overflow-auto"><table class="w-full text-sm"><thead class="bg-orange-50"><tr><th class="p-3">SI.No</th><th>SKU</th><th>Barcode</th><th>Name</th><th>Category</th><th>Supplier</th><th>Price</th><th>GST</th><th>Stock</th><th>MFG</th><th>Expiry</th><th>Action</th></tr></thead><tbody id="productBody"></tbody></table></div>
+</section>
+
+<section id="customers" class="page hidden"><div class="card p-5 mb-4 flex flex-wrap gap-3 justify-between"><h3 class="font-black text-2xl">Customer Bills & Loyalty</h3><button onclick="openCustomerModal()" class="btn bg-orange-600 text-white">+ Add Customer</button></div><div id="customerCards" class="grid md:grid-cols-2 xl:grid-cols-3 gap-4"></div></section>
+<section id="suppliers" class="page hidden"><div class="card p-5"><div id="supplierList" class="grid md:grid-cols-2 xl:grid-cols-3 gap-4"></div></div></section>
+
+<section id="invoices" class="page hidden">
+ <div class="card p-5 mb-4"><div class="grid md:grid-cols-6 gap-3">
+  <input id="invoiceSearch" oninput="renderInvoices()" class="input md:col-span-2" placeholder="Search bill / customer / mobile">
+  <select id="invoicePeriod" onchange="setInvoicePeriod()" class="input"><option value="">All Bills</option><option value="today">Today</option><option value="week">This Week</option><option value="month">This Month</option><option value="custom">Custom Date</option></select>
+  <input id="invoiceFrom" type="date" onchange="renderInvoices()" class="input"><input id="invoiceTo" type="date" onchange="renderInvoices()" class="input">
+  <button onclick="clearInvoiceFilter()" class="btn bg-slate-200">Clear</button>
+  <button onclick="downloadInvoiceFilterCSV()" class="btn bg-orange-600 text-white">Filtered CSV</button>
+  <button onclick="exportInvoiceFilterPDF()" class="btn bg-slate-900 text-white">Filtered PDF</button>
+ </div></div>
+ <div class="card p-5 overflow-auto"><table class="w-full text-sm"><thead class="bg-orange-50"><tr><th class="p-3">Inv No</th><th>Date</th><th>Customer</th><th>Mobile</th><th>Mode</th><th>Total</th><th>Given</th><th>Change</th><th>Remaining</th><th>Action</th></tr></thead><tbody id="invoiceBody"></tbody></table></div>
+</section>
+
+<section id="revenue" class="page hidden">
+ <div class="grid md:grid-cols-4 gap-4 mb-5"><div class="card p-5"><p class="font-bold text-slate-500">Today</p><h3 id="revToday" class="text-3xl font-black text-orange-600">₹0</h3></div><div class="card p-5"><p class="font-bold text-slate-500">Weekly</p><h3 id="revWeek" class="text-3xl font-black text-blue-700">₹0</h3></div><div class="card p-5"><p class="font-bold text-slate-500">Monthly</p><h3 id="revMonth" class="text-3xl font-black text-purple-700">₹0</h3></div><div class="card p-5"><p class="font-bold text-slate-500">Profit Estimate</p><h3 id="revProfit" class="text-3xl font-black text-green-700">₹0</h3></div></div>
+ <div class="grid xl:grid-cols-2 gap-5"><div class="card p-5"><h3 class="font-black mb-2">Daily Revenue Graph</h3><canvas id="dailyChart"></canvas></div><div class="card p-5"><h3 class="font-black mb-2">Payment Mode Chart</h3><canvas id="payChart"></canvas></div></div>
+</section>
+
+<section id="reports" class="page hidden">
+ <div class="card p-5 mb-5"><h3 class="font-black text-2xl mb-4 flex gap-2 items-center"><i data-lucide="sliders-horizontal" class="w-6 h-6 text-orange-600"></i>Reports Filter</h3><div class="grid md:grid-cols-6 gap-3"><input id="reportFrom" type="date" onchange="renderReports()" class="input"><input id="reportTo" type="date" onchange="renderReports()" class="input"><input id="reportCustomer" oninput="renderReports()" class="input md:col-span-2" placeholder="Customer / Mobile / Bill No"><select id="reportMode" onchange="renderReports()" class="input"><option value="">All Payment</option><option>Cash</option><option>UPI</option><option>Card</option></select><button onclick="renderReports()" class="btn bg-orange-600 text-white">Filter</button></div></div>
+ <div class="grid md:grid-cols-4 gap-4 mb-5"><div class="card p-5"><p class="font-bold text-slate-500">Filtered Bills</p><h3 id="reportBillCount" class="text-3xl font-black text-orange-600">0</h3></div><div class="card p-5"><p class="font-bold text-slate-500">Filtered Revenue</p><h3 id="reportRevenue" class="text-3xl font-black text-green-700">₹0</h3></div><div class="card p-5"><p class="font-bold text-slate-500">Filtered GST</p><h3 id="reportGst" class="text-3xl font-black text-blue-700">₹0</h3></div><div class="card p-5"><p class="font-bold text-slate-500">Filtered Discount</p><h3 id="reportDiscount" class="text-3xl font-black text-red-600">₹0</h3></div></div>
+ <div class="card p-5 overflow-auto">
+  <h3 class="font-black text-xl mb-3">Report Table</h3>
+  <table class="w-full text-sm"><thead class="bg-orange-50"><tr><th class="p-3">Inv No</th><th>Date</th><th>Customer</th><th>Mobile</th><th>Mode</th><th>Subtotal</th><th>GST</th><th>Discount</th><th>Total</th><th>Given</th><th>Change</th></tr></thead><tbody id="reportBody"></tbody></table>
+ </div>
+</section>
+
+<section id="settings" class="page hidden"><div class="card p-5 max-w-2xl"><h3 class="font-black text-2xl mb-4">Shop Settings</h3><div class="grid md:grid-cols-2 gap-3"><input id="shopName" class="input" placeholder="Shop name"><input id="shopPhone" class="input" placeholder="Phone"><input id="shopAddress" class="input md:col-span-2" placeholder="Address"><input id="shopGstin" class="input md:col-span-2" placeholder="GSTIN"></div><button onclick="saveSettings()" class="btn bg-orange-600 text-white mt-4">Save Settings</button></div></section>
+</main>
+</div>
+
+<div id="productModal" class="modal no-print">
+ <form onsubmit="saveProduct(event)" class="card p-6 w-full max-w-3xl">
+  <div class="flex justify-between items-start mb-4"><div><h3 class="font-black text-2xl">Add / Edit Product</h3><p class="text-xs font-bold text-slate-500">SKU and barcode will be generated automatically.</p></div><button type="button" onclick="closeProductModal()" class="text-2xl">✕</button></div>
+  <input type="hidden" id="editId"><input type="hidden" id="pbar">
+  <div class="grid md:grid-cols-2 gap-3">
+   <input id="pn" class="input" placeholder="Product name" required>
+   <select id="pu" class="input" required>
+    <option value="">Select Unit</option>
+    <option>Kg</option><option>Gram</option><option>Litre</option><option>ML</option><option>Pcs</option><option>Packet</option><option>Box</option><option>Bottle</option><option>Bag</option><option>Tin</option>
+   </select>
+   <div><select id="pc" onchange="autoFillGST()" class="input" required></select><div class="flex gap-2 mt-2"><input id="newCatInput" class="input" placeholder="Create new category"><button type="button" onclick="addNewCategory()" class="btn bg-blue-600 text-white whitespace-nowrap">Add Category</button></div></div>
+   <div><select id="ps" class="input" required></select><div class="flex gap-2 mt-2"><input id="newSupInput" class="input" placeholder="Create Supplier"><button type="button" onclick="addNewSupplier()" class="btn bg-blue-600 text-white">Add Supplier</button></div></div><input id="pp" type="number" class="input" placeholder="Price" required min="1" step="0.01">
+   <div>
+    <input id="pg" type="number" class="input bg-slate-100 font-black" placeholder="GST % Auto" required min="0" readonly>
+    <p class="text-xs font-bold text-slate-500 mt-1">GST is generated automatically based on the selected category.</p>
+   </div>
+   <input id="pst" type="number" class="input" placeholder="Stock" required min="0">
+   <input id="pl" type="number" class="input" placeholder="Low stock limit" required min="1">
+   <label class="text-sm font-bold">Manufacturing Date<input id="pmfg" type="date" class="input mt-1" required></label><label class="text-sm font-bold">Expiry Date<input id="pexp" type="date" class="input mt-1" required></label>
+  </div><button class="btn bg-orange-600 text-white w-full mt-4">Save Product</button>
+ </form>
+</div>
+
+<div id="customerModal" class="modal no-print"><form onsubmit="saveCustomer(event)" class="card p-6 w-full max-w-xl max-h-[90vh] overflow-auto"><div class="flex justify-between mb-4"><h3 class="font-black text-2xl">Add Customer</h3><button type="button" onclick="closeCustomerModal()" class="text-2xl">✕</button></div><div class="grid md:grid-cols-2 gap-3"><input id="cn" class="input" placeholder="Customer name" required><input id="cm" class="input" placeholder="Mobile number" required pattern="[0-9]{10}"><select id="ct" class="input"><option>Regular</option><option>Member</option></select><input id="ca" class="input" placeholder="Address"></div><button class="btn bg-orange-600 text-white w-full mt-4">Save Customer</button></form></div>
+
+<div id="barcodeViewModal" class="modal no-print"><div class="card p-6 w-full max-w-2xl max-h-[90vh] overflow-auto"><div class="flex justify-between items-start mb-4"><div><h3 class="font-black text-2xl">Product Details</h3><p class="text-sm font-bold text-slate-500">Product date details and scanner.</p></div><button type="button" onclick="closeBarcodeView()" class="text-2xl">✕</button></div><div id="barcodeViewBody"></div><button onclick="closeBarcodeView()" class="btn bg-orange-600 text-white w-full mt-4">Close</button></div></div>
+
+<div id="scannerOverlay" class="scan-overlay no-print"><div class="scan-shell"><div class="flex justify-between items-center mb-4"><div><h2 class="font-black text-2xl text-slate-900 flex gap-2 items-center"><i data-lucide="scan-barcode" class="w-7 h-7 text-blue-600"></i> Scan Product Barcode</h2><p class="text-sm font-bold text-slate-500">Keep barcode inside the scanning box. Hold phone steady for 2 seconds.</p></div><button onclick="closeProfessionalScanner()" class="text-3xl font-black text-red-600">×</button></div><div class="scan-frame"><div class="scan-line"></div><div class="scan-corners"></div><div id="reader" style="width:100%;min-height:320px"></div></div><div id="cameraResult" class="mt-4 p-4 rounded-2xl bg-blue-50 text-blue-700 font-black text-center">Ready to scan</div><div class="grid grid-cols-2 gap-3 mt-4"><button onclick="restartProfessionalScanner()" class="btn bg-blue-600 text-white">Restart</button><button onclick="closeProfessionalScanner()" class="btn bg-red-600 text-white">Close</button></div></div></div>
+
+
+<div id="barcodeImageModal" class="modal no-print">
+ <div class="card p-6 w-full max-w-xl">
+  <div class="flex justify-between items-start mb-4">
+    <div>
+      <h3 class="font-black text-2xl">Product Barcode</h3>
+      <p class="text-sm font-bold text-slate-500">Barcode number is hidden. Scanning the barcode image will add the product to the cart.</p>
+    </div>
+    <button type="button" onclick="closeBarcodeImage()" class="text-2xl">✕</button>
+  </div>
+
+  <div class="bg-white border rounded-2xl p-5 text-center">
+    <h3 id="barcodeProductName" class="font-black text-xl mb-2"></h3>
+    <p id="barcodeProductInfo" class="text-sm font-bold text-slate-500 mb-3"></p>
+    <div class="p-4 rounded-2xl border bg-white flex flex-col items-center justify-center">
+      <p class="font-black text-orange-700 mb-2 text-center">Product Barcode</p>
+      <svg id="barcodeImageSvg" style="width:100%;max-width:420px;display:block;margin:0 auto"></svg>
+    </div>
+    <p class="text-xs font-bold text-slate-500 mt-3">Tip: keep phone 20–30 cm distance and scan barcode straight.</p>
+  </div>
+
+  <div class="grid md:grid-cols-3 gap-3 mt-4">
+    <button onclick="downloadCurrentBarcode()" class="btn bg-green-600 text-white">
+      <i data-lucide="download" class="w-5 h-5 inline-block"></i> Download Barcode
+    </button>
+    <button onclick="openProfessionalScanner();closeBarcodeImage()" class="btn bg-blue-600 text-white">
+      <i data-lucide="camera" class="w-5 h-5 inline-block"></i> Scan Now
+    </button>
+    <button onclick="closeBarcodeImage()" class="btn bg-slate-200">Close</button>
+  </div>
+ </div>
+</div>
+
+<div id="invoicePrint" class="hidden print-area"></div>
+<script src="assets/js/app.js"></script>
+</body>
+</html>
